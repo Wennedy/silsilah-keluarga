@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Silsilah Keluarga</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body,#root{height:100%;overflow:hidden;}
+body{font-family:system-ui,-apple-system,sans-serif;}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel" data-presets="react">
+const { useState, useRef, useEffect } = React;
+
+
+const MO  = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agt','Sep','Okt','Nov','Des'];
+const MFL = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+const CW=155, CH=135, SP=60;
+
+const C={bg:'#edf2f7',w:'#fff',s2:'#f4f8fb',bd:'#dae4ed',bd2:'#bfcfdf',pr:'#1aaa82',prBg:'#e4f5ef',prL:'rgba(26,170,130,0.14)',ml:'#3a8fd4',mlBg:'#e4f0fb',fm:'#c9488a',fmBg:'#fce8f3',tx:'#1a2332',tx2:'#4e6070',tx3:'#8fa8bc',rd:'#e05252',rdBg:'#fceaea',pu:'#7c4dca',or:'#d0700a'};
+
+const DEMO=[
+  {id:'p1',shortname:'Kakek',fullname:'Kakek Sulaiman',gender:'L',order:'1',dob:'1940-03-10',pob:'Yogyakarta',deceased:true,fatherId:'',motherId:'',phone:'',domisili:'Yogyakarta'},
+  {id:'p2',shortname:'Nenek',fullname:'Nenek Siti',gender:'P',order:'1',dob:'1943-07-22',pob:'Solo',deceased:true,fatherId:'',motherId:'',phone:'',domisili:'Yogyakarta'},
+  {id:'p3',shortname:'Ayah',fullname:'Budi Santoso',gender:'L',order:'1',dob:'1965-05-15',pob:'Yogyakarta',deceased:false,fatherId:'p1',motherId:'p2',phone:'08111',domisili:'Jakarta'},
+  {id:'p4',shortname:'Ibu',fullname:'Dewi Rahayu',gender:'P',order:'1',dob:'1968-08-20',pob:'Bandung',deceased:false,fatherId:'',motherId:'',phone:'08222',domisili:'Jakarta'},
+  {id:'p5',shortname:'Andi',fullname:'Andi Santoso',gender:'L',order:'1',dob:'1990-01-12',pob:'Jakarta',deceased:false,fatherId:'p3',motherId:'p4',phone:'08333',domisili:'Jakarta'},
+  {id:'p6',shortname:'Sari',fullname:'Sari Santoso',gender:'P',order:'2',dob:'1992-11-05',pob:'Jakarta',deceased:false,fatherId:'p3',motherId:'p4',phone:'08444',domisili:'Bandung'},
+  {id:'p7',shortname:'Doni',fullname:'Doni Santoso',gender:'L',order:'3',dob:'1995-06-30',pob:'Jakarta',deceased:false,fatherId:'p3',motherId:'p4',phone:'08555',domisili:'Surabaya'},
+];
+
+const newUid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+const initials=n=>(n||'?').split(' ').map(w=>w[0]).join('').toUpperCase().slice(0,2);
+const fmtDate=d=>{if(!d)return'';const[y,m,day]=d.split('-');return`${+day} ${MO[+m-1]} ${y}`;};
+const calcAge=d=>{if(!d)return'';const b=new Date(d),n=new Date();let a=n.getFullYear()-b.getFullYear();if(n<new Date(n.getFullYear(),b.getMonth(),b.getDate()))a--;return a+' th';};
+
+function parseDDMMYYYY(s){
+  const t=(s||'').replace(/\D/g,'');
+  if(t.length!==8)return null;
+  const dd=t.slice(0,2),mm=t.slice(2,4),yyyy=t.slice(4,8);
+  if(+mm<1||+mm>12||+dd<1||+dd>31)return null;
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function computeLayout(people){
+  const pos={};
+  if(!people.length)return{pos,coupleLines:[]};
+  const byId=Object.fromEntries(people.map(p=>[p.id,p]));
+  const findP=id=>byId[id];
+
+  // detect couples via shared children
+  const coupleOf={};
+  const coupleKeys=new Set();
+  people.forEach(p=>{
+    const fa=p.fatherId&&findP(p.fatherId);
+    const mo=p.motherId&&findP(p.motherId);
+    if(!fa||!mo)return;
+    const key=[fa.id,mo.id].sort().join(':');
+    if(!coupleKeys.has(key)){
+      coupleKeys.add(key);
+      coupleOf[fa.id]=mo.id;
+      coupleOf[mo.id]=fa.id;
+    }
+  });
+
+  // children map
+  const childrenOf={};
+  people.forEach(p=>{
+    [p.fatherId,p.motherId].forEach(pid=>{
+      if(!pid||!findP(pid))return;
+      if(!childrenOf[pid])childrenOf[pid]=[];
+      if(!childrenOf[pid].includes(p.id))childrenOf[pid].push(p.id);
+    });
+  });
+
+  function coupleKids(id){
+    const partner=coupleOf[id];
+    const a=childrenOf[id]||[];
+    const b=partner?(childrenOf[partner]||[]):[];
+    return[...new Set([...a,...b])].sort((x,y)=>(+(findP(x)?.order)||99)-(+(findP(y)?.order)||99));
+  }
+
+  const allIds=new Set(people.map(p=>p.id));
+  const hasParent=id=>{const p=findP(id);return(p?.fatherId&&allIds.has(p.fatherId))||(p?.motherId&&allIds.has(p.motherId));};
+  const roots=people.filter(p=>!hasParent(p.id));
+
+  let cursor=0;
+  const colOf={},depthOf={},visited=new Set();
+
+  function place(id,depth){
+    if(visited.has(id))return;
+    visited.add(id);
+    const partner=coupleOf[id];
+    if(partner&&!visited.has(partner))visited.add(partner);
+    const kids=coupleKids(id).filter(k=>!visited.has(k));
+    if(!kids.length){
+      colOf[id]=cursor;
+      if(partner)colOf[partner]=cursor;
+      depthOf[id]=depth;
+      if(partner)depthOf[partner]=depth;
+      cursor++;
+      return;
+    }
+    const start=cursor;
+    kids.forEach(k=>place(k,depth+1));
+    const end=cursor-1;
+    const mid=(start+end)/2;
+    colOf[id]=mid;
+    if(partner)colOf[partner]=mid;
+    depthOf[id]=depth;
+    if(partner)depthOf[partner]=depth;
+  }
+
+  roots.forEach(r=>place(r.id,0));
+  people.forEach(p=>{if(!visited.has(p.id))place(p.id,0);});
+
+  people.forEach(p=>{
+    const col=colOf[p.id]??0;
+    const depth=depthOf[p.id]??0;
+    const cx=col*CW,cy=depth*CH;
+    const partner=coupleOf[p.id];
+    if(partner&&findP(partner)){
+      const isLeft=p.gender==='L'||(p.id<partner);
+      pos[p.id]={x:cx+(isLeft?-SP:SP),y:cy};
+    }else{
+      pos[p.id]={x:cx,y:cy};
+    }
+  });
+
+  const drawnC=new Set();
+  const coupleLines=[];
+  [...coupleKeys].forEach(key=>{
+    if(drawnC.has(key))return;
+    drawnC.add(key);
+    const[a,b]=key.split(':');
+    if(pos[a]&&pos[b])coupleLines.push({a,b});
+  });
+
+  return{pos,coupleLines};
+}
+
+function Av({p,size=44,fs=16}){
+  const ml=p.gender==='L';
+  return<div style={{width:size,height:size,borderRadius:'50%',background:ml?C.mlBg:C.fmBg,color:ml?C.ml:C.fm,display:'flex',alignItems:'center',justifyContent:'center',fontSize:fs,fontWeight:800,flexShrink:0,border:`2px solid ${ml?C.ml:C.fm}28`}}>{initials(p.shortname)}</div>;
+}
+
+function Toast({msg}){return msg?<div style={{position:'fixed',bottom:72,left:'50%',transform:'translateX(-50%)',background:C.tx,color:'#fff',padding:'8px 18px',borderRadius:20,fontSize:12,fontWeight:700,zIndex:9999,whiteSpace:'nowrap',pointerEvents:'none'}}>{msg}</div>:null;}
+
+function BSWrap({open,onClose,z=200,children}){
+  if(!open)return null;
+  return<div style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.42)',zIndex:z,display:'flex',alignItems:'flex-end'}} onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
+    <div style={{background:C.w,borderRadius:'20px 20px 0 0',width:'100%',maxHeight:'90vh',overflowY:'auto'}}>
+      <div style={{width:36,height:4,background:C.bd2,borderRadius:2,margin:'10px auto 0'}}/>
+      {children}
+    </div>
+  </div>;
+}
+
+function FormSheet({open,onClose,editP,preset,people,onSave,onDel}){
+  const BL={fullname:'',shortname:'',order:'',gender:'',dob:'',pob:'',deceased:false,fatherId:'',motherId:'',phone:'',domisili:''};
+  const[f,setF]=useState(BL);
+  useEffect(()=>{
+    if(!open)return;
+    if(editP){setF({...editP});return;}
+    let g='',fi='',mi='';
+    if(preset){const t=people.find(p=>p.id===preset.targetId);if(preset.type==='ayah')g='L';else if(preset.type==='ibu')g='P';else if(preset.type==='pasangan'&&t)g=t.gender==='L'?'P':'L';else if(preset.type==='saudara'&&t){fi=t.fatherId||'';mi=t.motherId||'';}}
+    setF({...BL,gender:g,fatherId:fi,motherId:mi});
+  },[open]);
+  const sv=(k,v)=>setF(f=>({...f,[k]:v}));
+  const mlO=people.filter(p=>p.gender==='L'&&p.id!==editP?.id);
+  const flO=people.filter(p=>p.gender==='P'&&p.id!==editP?.id);
+  function save(){if(!f.shortname.trim()){alert('Nama singkat wajib!');return;}if(!f.order){alert('Anak ke- wajib!');return;}if(!f.gender){alert('Pilih jenis kelamin!');return;}onSave({...f,id:f.id||newUid()},preset);}
+  const IS={width:'100%',background:C.s2,border:`1.5px solid ${C.bd}`,borderRadius:9,color:C.tx,padding:'9px 11px',fontSize:13,fontWeight:600,outline:'none',fontFamily:'inherit'};
+  const inp=(lb,k,type='text',ph='')=><div style={{marginBottom:9}}><div style={{fontSize:11,fontWeight:800,color:C.tx2,marginBottom:4}}>{lb}</div><input type={type} value={f[k]||''} placeholder={ph} onChange={e=>sv(k,e.target.value)} style={IS}/></div>;
+  const PH=({t})=><div style={{fontSize:10,fontWeight:800,color:C.pr,textTransform:'uppercase',letterSpacing:1,margin:'13px 0 8px',paddingBottom:5,borderBottom:`2px solid ${C.prBg}`}}>{t}</div>;
+  return<BSWrap open={open} onClose={onClose} z={300}>
+    <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'12px 17px 10px',borderBottom:`1px solid ${C.bd}`,position:'sticky',top:0,background:C.w,zIndex:1}}>
+      <div style={{fontSize:16,fontWeight:900}}>{editP?'Edit Anggota':'Tambah Anggota'}</div>
+      <button onClick={onClose} style={{width:28,height:28,borderRadius:'50%',border:'none',background:C.s2,cursor:'pointer',fontSize:14}}>✕</button>
+    </div>
+    <div style={{padding:'11px 17px 28px'}}>
+      <PH t="📋 Info Dasar"/>
+      {inp('Nama Lengkap','fullname','text','Nama lengkap...')}
+      <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>
+        <div style={{marginBottom:9}}><div style={{fontSize:11,fontWeight:800,color:C.tx2,marginBottom:4}}>Nama Singkat <span style={{color:C.rd}}>*</span></div><input value={f.shortname||''} placeholder="Panggilan..." onChange={e=>sv('shortname',e.target.value)} style={IS}/></div>
+        <div style={{marginBottom:9}}><div style={{fontSize:11,fontWeight:800,color:C.tx2,marginBottom:4}}>Anak ke- <span style={{color:C.rd}}>*</span></div><input type="number" value={f.order||''} placeholder="1,2..." onChange={e=>sv('order',e.target.value)} style={IS}/></div>
+      </div>
+      <div style={{marginBottom:9}}><div style={{fontSize:11,fontWeight:800,color:C.tx2,marginBottom:4}}>Jenis Kelamin <span style={{color:C.rd}}>*</span></div>
+        <div style={{display:'flex',gap:7}}>{[['L','👨 Laki-laki',C.ml,C.mlBg],['P','👩 Perempuan',C.fm,C.fmBg]].map(([g,l,cl,bg])=><div key={g} onClick={()=>sv('gender',g)} style={{flex:1,display:'flex',alignItems:'center',justifyContent:'center',padding:'9px 6px',border:`1.5px solid ${f.gender===g?cl:C.bd}`,borderRadius:9,cursor:'pointer',fontSize:12,fontWeight:800,background:f.gender===g?bg:C.s2,color:f.gender===g?cl:C.tx2}}>{l}</div>)}</div>
+      </div>
+      <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>{inp('Tanggal Lahir','dob','date')}{inp('Tempat Lahir','pob','text','Kota...')}</div>
+      <div onClick={()=>sv('deceased',!f.deceased)} style={{display:'flex',alignItems:'center',gap:9,padding:'9px 11px',border:`1.5px solid ${f.deceased?C.rd:C.bd}`,borderRadius:9,cursor:'pointer',background:f.deceased?C.rdBg:C.s2,marginBottom:9}}>
+        <div style={{width:18,height:18,border:`2px solid ${f.deceased?C.rd:C.bd2}`,borderRadius:5,display:'flex',alignItems:'center',justifyContent:'center',fontSize:11,background:f.deceased?C.rd:'transparent',color:'#fff',flexShrink:0}}>{f.deceased?'✓':''}</div>
+        <span style={{fontSize:12,fontWeight:700,color:f.deceased?C.rd:C.tx2}}>Sudah meninggal ✝</span>
+      </div>
+      <PH t="👨‍👩‍👧 Hubungan"/>
+      <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>
+        {[['Ayah','fatherId',mlO],['Ibu','motherId',flO]].map(([lb,k,opts])=><div key={k} style={{marginBottom:9}}><div style={{fontSize:11,fontWeight:800,color:C.tx2,marginBottom:4}}>{lb}</div><select value={f[k]||''} onChange={e=>sv(k,e.target.value)} style={{...IS,appearance:'none'}}><option value="">— Pilih —</option>{opts.map(p=><option key={p.id} value={p.id}>{p.shortname}</option>)}</select></div>)}
+      </div>
+      <PH t="📍 Kontak"/>
+      <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8}}>{inp('No. Ponsel','phone','tel','08xx...')}{inp('Domisili','domisili','text','Kota...')}</div>
+      <div style={{display:'flex',gap:7,marginTop:16,paddingTop:13,borderTop:`1px solid ${C.bd}`}}>
+        <button onClick={onClose} style={{flex:1,padding:11,borderRadius:11,border:`1.5px solid ${C.bd}`,fontSize:13,fontWeight:800,cursor:'pointer',background:C.s2,color:C.tx2,fontFamily:'inherit'}}>Batal</button>
+        {editP&&<button onClick={()=>onDel(editP.id)} style={{flex:1,padding:11,borderRadius:11,border:`1.5px solid ${C.rd}`,fontSize:13,fontWeight:800,cursor:'pointer',background:C.rdBg,color:C.rd,fontFamily:'inherit'}}>Hapus</button>}
+        <button onClick={save} style={{flex:1,padding:11,borderRadius:11,border:'none',fontSize:13,fontWeight:800,cursor:'pointer',background:C.pr,color:'#fff',fontFamily:'inherit'}}>Simpan</button>
+      </div>
+    </div>
+  </BSWrap>;
+}
+
+function DetailSheet({open,onClose,person,people,onEdit,onDel,onRel,isAdmin}){
+  if(!person)return null;
+  const fa=people.find(p=>p.id===person.fatherId),mo=people.find(p=>p.id===person.motherId);
+  const kids=people.filter(c=>c.fatherId===person.id||c.motherId===person.id);
+  const Row=({ico,lb,val})=><div style={{display:'flex',gap:10,padding:'7px 0',borderBottom:`1px solid ${C.bd}`}}><span style={{fontSize:14,width:20,textAlign:'center',paddingTop:1,flexShrink:0}}>{ico}</span><div><div style={{fontSize:9,fontWeight:800,color:C.tx3,textTransform:'uppercase',letterSpacing:.5,marginBottom:1}}>{lb}</div><div style={{fontSize:13,fontWeight:700}}>{val}</div></div></div>;
+  return<BSWrap open={open} onClose={onClose} z={250}>
+    <div style={{display:'flex',gap:13,alignItems:'center',padding:'13px 18px 10px'}}>
+      <Av p={person} size={56} fs={20}/>
+      <div><div style={{fontSize:18,fontWeight:900}}>{person.fullname||person.shortname}</div><div style={{fontSize:11,color:C.tx2,marginTop:2,fontWeight:600}}>{[person.gender==='L'?'♂ Laki-laki':'♀ Perempuan',person.order?`Anak ke-${person.order}`:'',person.deceased?'† Almarhum':''].filter(Boolean).join(' · ')}</div></div>
+    </div>
+    <div style={{padding:'0 18px 8px'}}>
+      {person.dob&&<Row ico="🎂" lb="Lahir" val={`${fmtDate(person.dob)} · ${calcAge(person.dob)}`}/>}
+      {person.pob&&<Row ico="📍" lb="Tempat Lahir" val={person.pob}/>}
+      {person.domisili&&<Row ico="🏠" lb="Domisili" val={person.domisili}/>}
+      {person.phone&&<Row ico="📱" lb="Ponsel" val={person.phone}/>}
+      {fa&&<Row ico="👨" lb="Ayah" val={fa.shortname}/>}
+      {mo&&<Row ico="👩" lb="Ibu" val={mo.shortname}/>}
+      {kids.length>0&&<Row ico="👶" lb={`Anak (${kids.length})`} val={kids.map(c=>c.shortname).join(', ')}/>}
+    </div>
+    {isAdmin&&<div style={{padding:'8px 18px',borderTop:`1px solid ${C.bd}`}}><div style={{fontSize:9,fontWeight:800,color:C.tx3,textTransform:'uppercase',letterSpacing:.5,marginBottom:7}}>Tambah Relasi</div><div style={{display:'flex',flexWrap:'wrap',gap:6}}>{[['⬆️ Ayah','ayah'],['⬆️ Ibu','ibu'],['⬇️ Anak','anak'],['↔️ Pasangan','pasangan'],['↔️ Saudara','saudara']].map(([l,t])=><button key={t} onClick={()=>onRel(t,person.id)} style={{padding:'5px 12px',borderRadius:20,border:'none',fontSize:11,fontWeight:800,color:C.pr,cursor:'pointer',background:C.prBg,fontFamily:'inherit'}}>{l}</button>)}</div></div>}
+    <div style={{display:'flex',gap:7,padding:'10px 18px 22px',borderTop:`1px solid ${C.bd}`}}>
+      <button onClick={onClose} style={{flex:1,padding:11,borderRadius:11,border:`1.5px solid ${C.bd}`,fontSize:13,fontWeight:800,cursor:'pointer',background:C.s2,color:C.tx2,fontFamily:'inherit'}}>Tutup</button>
+      {isAdmin&&<><button onClick={()=>{onClose();onDel(person.id);}} style={{padding:'11px 13px',borderRadius:11,border:'none',fontSize:13,cursor:'pointer',background:C.rdBg,color:C.rd,fontFamily:'inherit',fontWeight:800}}>🗑️</button><button onClick={()=>onEdit(person)} style={{flex:1,padding:11,borderRadius:11,border:'none',fontSize:13,fontWeight:800,cursor:'pointer',background:C.pr,color:'#fff',fontFamily:'inherit'}}>✏️ Edit</button></>}
+    </div>
+  </BSWrap>;
+}
+
+function TreeView({people,selId,onSel,onRel,isAdmin}){
+  const wrapRef=useRef(null);
+  const[ww,setWw]=useState(320);
+  const[wh,setWh]=useState(500);
+  const[off,setOff]=useState({x:0,y:0});
+  const[sc,setSc]=useState(1);
+  const panR=useRef({on:false,sx:0,sy:0});
+  const pinchR=useRef({on:false,d0:0,s0:1});
+  const tapR=useRef({id:null,t:0});
+  const ltR=useRef({x:0,y:0});
+
+  useEffect(()=>{
+    const el=wrapRef.current;if(!el)return;
+    const upd=()=>{setWw(el.clientWidth||320);setWh(el.clientHeight||500);};
+    upd();
+    const ro=new ResizeObserver(upd);ro.observe(el);
+    return()=>ro.disconnect();
+  },[]);
+
+  const{pos,coupleLines}=computeLayout(people);
+  const vals=Object.values(pos);
+  const minX=vals.length?Math.min(...vals.map(v=>v.x)):0;
+  const maxX=vals.length?Math.max(...vals.map(v=>v.x)):0;
+  const minY=vals.length?Math.min(...vals.map(v=>v.y)):0;
+  const maxY=vals.length?Math.max(...vals.map(v=>v.y)):0;
+  const cx=(minX+maxX)/2,cy=(minY+maxY)/2;
+  const baseX=ww/2-cx*sc,baseY=wh/2-cy*sc-10;
+  const ox=off.x+baseX,oy=off.y+baseY;
+
+  const onMD=e=>{if(e.target.closest('[data-n]')||e.target.closest('[data-a]'))return;panR.current={on:true,sx:e.clientX-off.x,sy:e.clientY-off.y};};
+  const onMM=e=>{if(!panR.current.on)return;setOff({x:e.clientX-panR.current.sx,y:e.clientY-panR.current.sy});};
+  const onMU=()=>{panR.current.on=false;};
+  const onW=e=>{e.preventDefault();setSc(s=>Math.max(0.2,Math.min(3,s+(e.deltaY>0?-0.1:0.1))));};
+  const onTS=e=>{if(e.touches.length===1){if(e.target.closest('[data-n]')||e.target.closest('[data-a]'))return;ltR.current={x:e.touches[0].clientX-off.x,y:e.touches[0].clientY-off.y};panR.current.on=true;}else if(e.touches.length===2){panR.current.on=false;pinchR.current={on:true,d0:Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY),s0:sc};}};
+  const onTM=e=>{e.preventDefault();if(e.touches.length===1&&panR.current.on)setOff({x:e.touches[0].clientX-ltR.current.x,y:e.touches[0].clientY-ltR.current.y});else if(e.touches.length===2&&pinchR.current.on){const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);setSc(Math.max(0.2,Math.min(3,pinchR.current.s0*d/pinchR.current.d0)));}};
+  const onTE=()=>{panR.current.on=false;pinchR.current.on=false;};
+
+  function hn(e,id){e.stopPropagation();const now=Date.now();if(tapR.current.id===id&&now-tapR.current.t<400){onSel(id,'detail');tapR.current={id:null,t:0};return;}tapR.current={id,t:now};onSel(id,'sel');}
+
+  const edgeSet=new Set();const edges=[];
+  people.forEach(p=>{
+    if(!pos[p.id])return;
+    const pids=[p.fatherId,p.motherId].filter(pid=>pid&&pos[pid]);
+    if(!pids.length)return;
+    const srcX=pids.length===2?(pos[pids[0]].x+pos[pids[1]].x)/2:pos[pids[0]].x;
+    const srcY=pids.length===2?(pos[pids[0]].y+pos[pids[1]].y)/2:pos[pids[0]].y;
+    const key=`${Math.round(srcX)},${Math.round(srcY)}->${p.id}`;
+    if(!edgeSet.has(key)){edgeSet.add(key);edges.push({srcX,srcY,dstX:pos[p.id].x,dstY:pos[p.id].y,pid:pids[0],cid:p.id});}
+  });
+
+  const NW=108,NH=80;
+  const gs=CW*sc;
+
+  if(!people.length)return<div style={{flex:1,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:12,background:C.bg}}><div style={{fontSize:52}}>🌱</div><div style={{fontSize:15,fontWeight:800,color:C.tx2}}>Silsilah belum ada</div><div style={{fontSize:12,color:C.tx3,fontWeight:600}}>Login admin lalu ketuk ＋</div></div>;
+
+  return<div ref={wrapRef} style={{flex:1,overflow:'hidden',position:'relative',background:C.bg,cursor:'grab',userSelect:'none',backgroundImage:`radial-gradient(circle,${C.bd2} 1.3px,transparent 1.3px)`,backgroundSize:`${gs}px ${gs}px`,backgroundPosition:`${((ox%gs)+gs)%gs}px ${((oy%gs)+gs)%gs}px`}} onMouseDown={onMD} onMouseMove={onMM} onMouseUp={onMU} onMouseLeave={onMU} onWheel={onW} onTouchStart={onTS} onTouchMove={onTM} onTouchEnd={onTE} onClick={e=>{if(!e.target.closest('[data-n]')&&!e.target.closest('[data-a]'))onSel(null,'d');}}>
+    <svg style={{position:'absolute',top:0,left:0,width:'100%',height:'100%',pointerEvents:'none',overflow:'visible'}}>
+      {coupleLines.map(({a,b})=>{if(!pos[a]||!pos[b])return null;return<line key={`cp-${a}-${b}`} x1={pos[a].x*sc+ox} y1={pos[a].y*sc+oy} x2={pos[b].x*sc+ox} y2={pos[b].y*sc+oy} stroke={C.bd2} strokeWidth={2.5}/>;})}
+      {edges.map((e,i)=>{const sx=e.srcX*sc+ox,sy=e.srcY*sc+oy,dx=e.dstX*sc+ox,dy=e.dstY*sc+oy,hh=Math.round(NH/2*sc),my=(sy+dy)/2,sel=selId===e.pid||selId===e.cid;return<path key={i} d={`M${sx},${sy+hh} L${sx},${my} L${dx},${my} L${dx},${dy-hh}`} fill="none" stroke={sel?C.pr:C.bd2} strokeWidth={sel?2.5:1.8}/>;})}
+    </svg>
+    {isAdmin&&edges.map((e,i)=>{if(selId!==e.pid&&selId!==e.cid)return null;const sx=e.srcX*sc+ox,sy=e.srcY*sc+oy,dx=e.dstX*sc+ox,dy=e.dstY*sc+oy,my=(sy+dy)/2,mx=(sx+dx)/2;return<div key={'em'+i} data-a="1" style={{position:'absolute',left:mx,top:my,transform:'translate(-50%,-50%)',zIndex:16}}><button data-a="1" onClick={ev=>{ev.stopPropagation();onRel('anak',e.pid);}} style={{width:22,height:22,borderRadius:'50%',border:`2.5px solid ${C.pr}`,background:'#fff',color:C.pr,fontSize:14,fontWeight:900,cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'center',boxShadow:'0 2px 8px rgba(26,170,130,0.4)',lineHeight:1,fontFamily:'inherit'}}>+</button></div>;})}
+    {people.map(p=>{
+      const pp=pos[p.id];if(!pp)return null;
+      const x=pp.x*sc+ox,y=pp.y*sc+oy,ml=p.gender==='L',sel=selId===p.id;
+      const W=Math.max(68,Math.round(NW*sc));
+      const bov=Math.round(NH/2*sc+30),boh=Math.round(NW/2*sc+44);
+      return<div key={p.id} data-n="1" style={{position:'absolute',left:x,top:y,transform:'translate(-50%,-50%)',zIndex:sel?12:5,cursor:'pointer'}} onClick={e=>hn(e,p.id)}>
+        <div style={{background:C.w,border:`1.5px solid ${sel?C.pr:C.bd}`,borderTop:`3px solid ${ml?C.ml:C.fm}`,borderRadius:12,width:W,padding:`${Math.max(5,Math.round(7*sc))}px ${Math.max(4,Math.round(6*sc))}px`,boxShadow:sel?`0 0 0 3px ${C.prL},0 4px 16px rgba(0,0,0,.12)`:'0 2px 10px rgba(0,0,0,.08)',opacity:p.deceased?0.62:1,transform:sel?'scale(1.09)':'scale(1)',transition:'transform .15s,border-color .15s',textAlign:'center'}}>
+          <div style={{width:Math.max(24,Math.round(34*sc)),height:Math.max(24,Math.round(34*sc)),borderRadius:'50%',background:ml?C.mlBg:C.fmBg,color:ml?C.ml:C.fm,display:'flex',alignItems:'center',justifyContent:'center',fontSize:Math.max(10,Math.round(13*sc)),fontWeight:800,margin:`0 auto ${Math.max(3,Math.round(4*sc))}px`,border:`2px solid ${ml?C.ml:C.fm}25`}}>{initials(p.shortname)}</div>
+          <div style={{fontSize:Math.max(8,Math.round(10*sc)),fontWeight:800,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{p.shortname}{p.deceased?' †':''}</div>
+          {p.dob&&sc>0.55&&<div style={{fontSize:Math.max(7,Math.round(8*sc)),color:C.tx3,marginTop:1}}>{fmtDate(p.dob)}</div>}
+        </div>
+        {sel&&isAdmin&&[{l:'+ Ayah',t:'ayah',dx:0,dy:-bov,bg:'#4c7fd0'},{l:'+ Anak',t:'anak',dx:0,dy:bov,bg:C.pr},{l:'+ Pasangan',t:'pasangan',dx:-boh,dy:0,bg:C.pu},{l:'+ Saudara',t:'saudara',dx:boh,dy:0,bg:C.or}].map(btn=><div key={btn.t} data-a="1" style={{position:'absolute',left:'50%',top:'50%',transform:`translate(calc(-50% + ${btn.dx}px),calc(-50% + ${btn.dy}px))`,zIndex:20,pointerEvents:'all'}}><button data-a="1" onClick={e=>{e.stopPropagation();onRel(btn.t,p.id);}} style={{background:btn.bg,color:'#fff',border:'none',borderRadius:14,padding:'4px 10px',fontSize:10,fontWeight:800,cursor:'pointer',whiteSpace:'nowrap',fontFamily:'inherit',boxShadow:'0 2px 8px rgba(0,0,0,0.28)'}}>{btn.l}</button></div>)}
+      </div>;
+    })}
+    <div style={{position:'absolute',right:10,bottom:10,display:'flex',flexDirection:'column',gap:4,zIndex:10}}>
+      {[['＋',()=>setSc(s=>Math.min(3,s+0.18))],['⊙',()=>{setSc(1);setOff({x:0,y:0});}],['－',()=>setSc(s=>Math.max(0.2,s-0.18))]].map(([l,fn])=><button key={l} onClick={fn} style={{width:32,height:32,borderRadius:9,background:C.w,border:`1px solid ${C.bd}`,cursor:'pointer',fontSize:15,fontWeight:800,display:'flex',alignItems:'center',justifyContent:'center',color:C.tx2,fontFamily:'inherit'}}>{l}</button>)}
+    </div>
+  </div>;
+}
+
+function DaftarView({people,onSel}){
+  const[q,setQ]=useState('');
+  const fil=people.filter(p=>(p.shortname||'').toLowerCase().includes(q.toLowerCase())).sort((a,b)=>(a.shortname||'').localeCompare(b.shortname||''));
+  const laki=fil.filter(p=>p.gender==='L'),perp=fil.filter(p=>p.gender==='P');
+  const Card=({p})=>{const fa=people.find(x=>x.id===p.fatherId),mo=people.find(x=>x.id===p.motherId);const par=[fa?.shortname,mo?.shortname].filter(Boolean).join(' & ');const meta=[p.domisili,par?'Anak dari '+par:'',p.dob?fmtDate(p.dob):''].filter(Boolean).join(' · ');return<div onClick={()=>onSel(p.id)} style={{display:'flex',alignItems:'center',gap:11,background:C.w,borderRadius:12,padding:'10px 13px',marginBottom:7,boxShadow:'0 1px 6px rgba(0,0,0,.05)',cursor:'pointer',border:`1.5px solid ${C.bd}`,opacity:p.deceased?.6:1}}><Av p={p}/><div style={{flex:1,minWidth:0}}><div style={{fontSize:13,fontWeight:800,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{p.shortname}{p.deceased?' †':''}</div><div style={{fontSize:11,color:C.tx2,marginTop:1,fontWeight:600,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{meta||'—'}</div></div><span style={{fontSize:9,padding:'2px 7px',borderRadius:20,fontWeight:700,flexShrink:0,background:p.deceased?C.bd:(p.gender==='L'?C.mlBg:C.fmBg),color:p.deceased?C.tx3:(p.gender==='L'?C.ml:C.fm)}}>{p.deceased?'†':p.gender==='L'?'♂':'♀'}</span></div>;};
+  return<div style={{flex:1,overflowY:'auto'}}>
+    <div style={{padding:'9px 13px 5px'}}><div style={{display:'flex',alignItems:'center',gap:7,background:C.w,border:`1.5px solid ${C.bd}`,borderRadius:12,padding:'8px 12px'}}><span>🔍</span><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Cari nama..." style={{flex:1,border:'none',outline:'none',background:'none',fontSize:13,fontWeight:600,color:C.tx,fontFamily:'inherit'}}/></div></div>
+    <div style={{padding:'2px 13px 16px'}}>
+      {laki.length>0&&<><div style={{fontSize:10,fontWeight:800,color:C.tx3,textTransform:'uppercase',letterSpacing:1,margin:'8px 0 6px'}}>👨 Laki-laki · {laki.length}</div>{laki.map(p=><Card key={p.id} p={p}/>)}</>}
+      {perp.length>0&&<><div style={{fontSize:10,fontWeight:800,color:C.tx3,textTransform:'uppercase',letterSpacing:1,margin:'8px 0 6px'}}>👩 Perempuan · {perp.length}</div>{perp.map(p=><Card key={p.id} p={p}/>)}</>}
+      {!fil.length&&<div style={{textAlign:'center',padding:'40px',color:C.tx3,fontWeight:700}}>{q?'Tidak ditemukan':'Belum ada anggota'}</div>}
+    </div>
+  </div>;
+}
+
+function UltahView({people,onSel}){
+  const hd=people.filter(p=>p.dob&&!p.deceased);
+  if(!hd.length)return<div style={{flex:1,padding:48,textAlign:'center',color:C.tx3,fontWeight:700}}>Belum ada data tanggal lahir</div>;
+  const now=new Date(),today=now.toISOString().slice(5,10);
+  const bm={};hd.forEach(p=>{const m=+p.dob.split('-')[1]-1;if(!bm[m])bm[m]=[];bm[m].push(p);});
+  const sm=[...Array(12).keys()].filter(m=>bm[m]).sort((a,b)=>((a-now.getMonth()+12)%12)-((b-now.getMonth()+12)%12));
+  return<div style={{flex:1,overflowY:'auto',padding:'4px 13px 16px'}}>
+    {sm.map(m=><div key={m} style={{marginBottom:13}}>
+      <div style={{fontSize:12,fontWeight:800,color:C.pr,marginBottom:7,display:'flex',alignItems:'center',gap:7}}>{MFL[m]}<div style={{flex:1,height:1,background:C.bd}}/></div>
+      {bm[m].sort((a,b)=>+a.dob.split('-')[2]-+b.dob.split('-')[2]).map(p=>{const it=p.dob.slice(5)===today,day=+p.dob.split('-')[2],age=now.getFullYear()-+p.dob.split('-')[0];return<div key={p.id} onClick={()=>onSel(p.id)} style={{display:'flex',alignItems:'center',gap:11,background:it?C.prBg:C.w,borderRadius:12,padding:'9px 13px',marginBottom:5,cursor:'pointer',border:`1.5px solid ${it?C.pr:C.bd}`}}><div style={{width:42,height:42,borderRadius:11,background:it?C.pr:C.s2,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',flexShrink:0}}><div style={{fontSize:16,fontWeight:900,color:it?'#fff':C.pr,lineHeight:1}}>{day}</div><div style={{fontSize:8,fontWeight:800,color:it?'#fff':C.pr,textTransform:'uppercase'}}>{MO[m]}</div></div><div style={{flex:1,minWidth:0}}><div style={{fontSize:13,fontWeight:800,display:'flex',alignItems:'center',gap:5,flexWrap:'wrap'}}>{p.shortname}{it&&<span style={{fontSize:9,background:C.pr,color:'#fff',padding:'2px 7px',borderRadius:20,fontWeight:800}}>🎉 Hari ini!</span>}</div><div style={{fontSize:11,color:C.tx2,marginTop:1,fontWeight:600}}>{it?`Selamat ulang tahun ke-${age}!`:`${age} th · ${p.pob||p.domisili||'—'}`}</div></div></div>;})}
+    </div>)}
+  </div>;
+}
+
+function BukuView({people,isAdmin,onExp,onImp,gsUrl,onSaveUrl,onPull,onPush,syncing,syncOk}){
+  const tot=people.length,lk=people.filter(p=>p.gender==='L').length,pr2=people.filter(p=>p.gender==='P').length,alive=people.filter(p=>!p.deceased).length,dc=people.filter(p=>p.deceased).length;
+  function gG(p,m,a){if(m[p.id]!==undefined)return m[p.id];const f=a.find(x=>x.id===p.fatherId),m2=a.find(x=>x.id===p.motherId);m[p.id]=Math.max(f?gG(f,m,a):0,m2?gG(m2,m,a):0)+1;return m[p.id];}
+  const memo={};people.forEach(p=>gG(p,memo,people));
+  const gm={};people.forEach(p=>{const g=memo[p.id];if(!gm[g])gm[g]=0;gm[g]++;});
+  const maxG=Math.max(...Object.keys(gm).map(Number),0);
+  const stats=[['👥','Total',tot],['💚','Hidup',alive],['👨','Laki-laki',lk],['👩','Perempuan',pr2],['🕊️','Wafat',dc],['🌳','Generasi',maxG]];
+  return<div style={{flex:1,overflowY:'auto',padding:'4px 13px 16px'}}>
+    {isAdmin&&<div style={{display:'flex',gap:7,marginTop:10,marginBottom:4}}><button onClick={onExp} style={{flex:1,padding:10,borderRadius:11,border:'none',fontSize:12,fontWeight:800,cursor:'pointer',background:C.pr,color:'#fff',fontFamily:'inherit'}}>📤 Export JSON</button><label style={{flex:1,padding:10,borderRadius:11,border:`1.5px solid ${C.bd}`,fontSize:12,fontWeight:800,cursor:'pointer',background:C.s2,color:C.tx2,fontFamily:'inherit',display:'flex',alignItems:'center',justifyContent:'center'}}>📥 Import JSON<input type="file" accept=".json" style={{display:'none'}} onChange={onImp}/></label></div>}
+    <div style={{fontSize:10,fontWeight:800,color:C.tx3,textTransform:'uppercase',letterSpacing:1,margin:'10px 0 7px'}}>Ringkasan</div>
+    <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:8,marginBottom:10}}>{stats.map(([ico,lb,val])=><div key={lb} style={{background:C.w,borderRadius:11,padding:13,boxShadow:'0 1px 6px rgba(0,0,0,.05)'}}><div style={{fontSize:20,marginBottom:3}}>{ico}</div><div style={{fontSize:23,fontWeight:900}}>{val}</div><div style={{fontSize:11,color:C.tx2,fontWeight:700,marginTop:1}}>{lb}</div></div>)}</div>
+    {tot>0&&<div style={{background:C.w,borderRadius:11,padding:13,boxShadow:'0 1px 6px rgba(0,0,0,.05)'}}><div style={{fontSize:12,fontWeight:800,color:C.tx2,marginBottom:10}}>📊 Distribusi Generasi</div>{Object.entries(gm).sort((a,b)=>+a[0]-+b[0]).map(([g,c])=><div key={g} style={{display:'flex',alignItems:'center',gap:8,marginBottom:6}}><div style={{fontSize:11,fontWeight:700,minWidth:65}}>Gen {g}</div><div style={{flex:1,height:7,background:C.bg,borderRadius:4,overflow:'hidden'}}><div style={{height:'100%',borderRadius:4,background:C.pr,width:`${Math.round(c/tot*100)}%`}}/></div><div style={{fontSize:11,fontWeight:800,color:C.tx2,minWidth:16,textAlign:'right'}}>{c}</div></div>)}</div>}
+  </div>;
+}
+
+function Login({people,onLogin}){
+  const[u,setU]=useState('');
+  const[pw,setPw]=useState('');
+  const[showPw,setShowPw]=useState(false);
+  const[err,setErr]=useState('');
+  function go(){
+    if(u.trim()==='admin'&&pw==='admin'){onLogin('admin');return;}
+    const iso=parseDDMMYYYY(pw);
+    if(!iso){setErr('Format tanggal salah. Gunakan DDMMYYYY');return;}
+    const m=people.find(x=>x.shortname.toLowerCase()===u.trim().toLowerCase()&&x.dob===iso);
+    if(m){onLogin('viewer',m);return;}
+    setErr('Username atau password salah');
+  }
+  const si={width:'100%',background:C.s2,border:`1.5px solid ${C.bd}`,borderRadius:11,color:C.tx,padding:'12px 13px',fontSize:14,fontWeight:600,outline:'none',fontFamily:'inherit'};
+  return<div style={{display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',height:'100%',background:C.bg,padding:20}}>
+    <div style={{width:'100%',maxWidth:320,background:C.w,borderRadius:20,padding:26,boxShadow:'0 8px 32px rgba(0,0,0,0.12)'}}>
+      <div style={{textAlign:'center',marginBottom:22}}><div style={{fontSize:48,marginBottom:6}}>🌳</div><div style={{fontSize:21,fontWeight:900}}>Silsilah Keluarga</div><div style={{fontSize:12,color:C.tx3,marginTop:3,fontWeight:600}}>Masuk untuk melanjutkan</div></div>
+      {err&&<div style={{background:C.rdBg,color:C.rd,borderRadius:9,padding:'8px 12px',fontSize:12,fontWeight:700,marginBottom:12,textAlign:'center'}}>{err}</div>}
+      <div style={{marginBottom:12}}><div style={{fontSize:11,fontWeight:800,color:C.tx2,marginBottom:5}}>Username</div><input value={u} onChange={e=>{setU(e.target.value);setErr('');}} placeholder="Nama panggilan" onKeyDown={e=>e.key==='Enter'&&go()} style={si}/></div>
+      <div style={{marginBottom:18}}>
+        <div style={{fontSize:11,fontWeight:800,color:C.tx2,marginBottom:5}}>Password</div>
+        <div style={{position:'relative'}}>
+          <input type={showPw?'text':'password'} value={pw} onChange={e=>{setPw(e.target.value);setErr('');}} placeholder="Tanggal lahir DDMMYYYY" onKeyDown={e=>e.key==='Enter'&&go()} style={{...si,paddingRight:46}}/>
+          <button onClick={()=>setShowPw(s=>!s)} style={{position:'absolute',right:12,top:'50%',transform:'translateY(-50%)',background:'none',border:'none',cursor:'pointer',fontSize:18,color:C.tx3,padding:0,display:'flex',alignItems:'center'}}>{showPw?'🙈':'👁'}</button>
+        </div>
+      </div>
+      <button onClick={go} style={{width:'100%',padding:14,background:C.pr,color:'#fff',border:'none',borderRadius:12,fontSize:15,fontWeight:800,cursor:'pointer',fontFamily:'inherit',boxShadow:'0 4px 16px rgba(26,170,130,0.35)'}}>Masuk →</button>
+      <div style={{marginTop:14,padding:10,background:C.s2,borderRadius:10,fontSize:11,color:C.tx3,fontWeight:600,lineHeight:1.9}}>
+        👁 <strong style={{color:C.tx2}}>Anggota:</strong> nama panggilan / tgl lahir<br/>
+        <span style={{fontSize:10}}>Contoh: Andi → 12011990</span>
+      </div>
+    </div>
+  </div>;
+}
+
+function App(){
+  const[people,setPeople]=useState(()=>{try{const s=localStorage.getItem('sil9');return s?JSON.parse(s):DEMO;}catch{return DEMO;}});
+  const[sess,setSess]=useState(null);
+  const[nav,setNav]=useState('pohon');
+  const[selId,setSelId]=useState(null);
+  const[detId,setDetId]=useState(null);
+  const[fOpen,setFOpen]=useState(false);
+  const[editP,setEditP]=useState(null);
+  const[preset,setPreset]=useState(null);
+  const[toast,setToast]=useState('');
+
+  useEffect(()=>{try{localStorage.setItem('sil9',JSON.stringify(people));}catch{}},[people]);
+  useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(''),2200);return()=>clearTimeout(t);},[toast]);
+
+  // ── GOOGLE SHEETS SYNC ──────────────────────────────
+  const [gsUrl, setGsUrl] = useState(() => localStorage.getItem('gs_url') || '');
+  const [syncing, setSyncing] = useState(false);
+  const [syncOk, setSyncOk] = useState(null); // null|true|false
+  const syncTimer = useRef(null);
+
+  function saveGsUrl(url) {
+    const u = url.trim();
+    setGsUrl(u);
+    localStorage.setItem('gs_url', u);
+  }
+
+  async function pushToSheets(data, url) {
+    const u = (url || gsUrl).trim();
+    if (!u) return;
+    setSyncing(true);
+    try {
+      const res = await fetch(u, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify({ action: 'save', data }),
+      });
+      const json = await res.json();
+      setSyncOk(json.ok !== false);
+    } catch {
+      // Apps Script CORS on POST may block response — still saved
+      setSyncOk(true);
+    } finally {
+      setSyncing(false);
+      setTimeout(() => setSyncOk(null), 3000);
+    }
+  }
+
+  async function pullFromSheets() {
+    const u = gsUrl.trim();
+    if (!u) return;
+    setSyncing(true);
+    try {
+      const res = await fetch(u + (u.includes('?') ? '&' : '?') + 'action=load&t=' + Date.now());
+      const json = await res.json();
+      if (json.ok && Array.isArray(json.data)) {
+        setPeople(json.data);
+        setSyncOk(true);
+        setToast('☁️ Data dimuat dari Sheets (' + json.data.length + ' anggota)');
+      } else {
+        setSyncOk(false);
+        setToast('❌ Gagal: ' + (json.error || 'unknown'));
+      }
+    } catch(err) {
+      setSyncOk(false);
+      setToast('❌ Gagal koneksi ke Sheets');
+    } finally {
+      setSyncing(false);
+      setTimeout(() => setSyncOk(null), 3000);
+    }
+  }
+
+  // Auto-sync debounced 2s after people change
+  useEffect(() => {
+    if (!gsUrl || !sess) return;
+    clearTimeout(syncTimer.current);
+    syncTimer.current = setTimeout(() => pushToSheets(people), 2000);
+    return () => clearTimeout(syncTimer.current);
+  }, [people, gsUrl, sess]);
+  // ── END SYNC ────────────────────────────────────────
+
+
+  const isA=sess?.role==='admin';
+  function onSel(id,action){if(!id||action==='d'){setSelId(null);return;}if(action==='detail'){setDetId(id);setSelId(null);return;}setSelId(p=>p===id?null:id);}
+  const openAdd=()=>{setEditP(null);setPreset(null);setFOpen(true);};
+  const openEdit=p=>{setEditP(p);setPreset(null);setFOpen(true);setDetId(null);};
+  const openRel=(type,tid)=>{setPreset({type,targetId:tid});setEditP(null);setFOpen(true);setDetId(null);setSelId(null);};
+
+  function onSave(form,pre){
+    const person={...form,id:form.id||newUid()};
+    setPeople(prev=>{
+      let next=form.id&&prev.find(p=>p.id===form.id)?prev.map(p=>p.id===form.id?person:p):[...prev,person];
+      if(pre&&!form.id){const ti=next.findIndex(p=>p.id===pre.targetId);if(ti>=0){if(pre.type==='ayah')next[ti]={...next[ti],fatherId:person.id};else if(pre.type==='ibu')next[ti]={...next[ti],motherId:person.id};else if(pre.type==='anak'){const ni=next.findIndex(p=>p.id===person.id);const tgt=next[ti];if(ni>=0)next[ni]={...next[ni],fatherId:tgt.gender==='L'?tgt.id:(next[ni].fatherId||''),motherId:tgt.gender==='P'?tgt.id:(next[ni].motherId||'')};}else if(pre.type==='pasangan'){if(!next[ti].spouseIds)next[ti]={...next[ti],spouseIds:[]};next[ti]={...next[ti],spouseIds:[...(next[ti].spouseIds||[]),person.id]};const ni=next.findIndex(p=>p.id===person.id);if(ni>=0)next[ni]={...next[ni],spouseIds:[pre.targetId]};}}}
+      return next;
+    });
+    setFOpen(false);setToast(form.id?'✅ Diperbarui':'✅ Ditambahkan');
+  }
+  function onDel(id){
+    if(!window.confirm('Hapus anggota ini?'))return;
+    setPeople(prev=>prev
+      .filter(p=>p.id!==id)
+      .map(p=>({
+        ...p,
+        fatherId:p.fatherId===id?'':p.fatherId,
+        motherId:p.motherId===id?'':p.motherId,
+        spouseIds:(p.spouseIds||[]).filter(s=>s!==id),
+      }))
+    );
+    setDetId(null);
+    setSelId(null);
+    setFOpen(false);
+    setEditP(null);
+    setToast('🗑️ Dihapus');
+  }
+  function onExp(){const blob=new Blob([JSON.stringify(people,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=`silsilah_${new Date().toISOString().slice(0,10)}.json`;a.click();URL.revokeObjectURL(url);setToast('📤 Diekspor');}
+  function onImp(e){const file=e.target.files[0];if(!file)return;const r=new FileReader();r.onload=ev=>{try{const d=JSON.parse(ev.target.result);if(!Array.isArray(d)){alert('Format tidak valid');return;}if(!window.confirm(`Import ${d.length} anggota?`))return;setPeople(d);setToast('📥 Diimport');}catch{alert('File tidak valid');}};r.readAsText(file);e.target.value='';}
+
+  const detP=people.find(p=>p.id===detId)||null;
+  const NAVS=[{id:'pohon',ico:'🌳',lb:'Pohon'},{id:'daftar',ico:'☰',lb:'Daftar'},{id:'ultah',ico:'🎂',lb:'Ultah'},{id:'buku',ico:'📖',lb:'Buku'}];
+
+  if(!sess)return<div style={{height:'100%',fontFamily:'system-ui,sans-serif'}}><Login people={people} onLogin={(role,member)=>setSess({role,member})}/></div>;
+
+  return<div style={{position:'fixed',inset:0,display:'flex',flexDirection:'column',background:C.bg,fontFamily:'system-ui,sans-serif'}}>
+    <div style={{height:50,background:C.w,borderBottom:`1px solid ${C.bd}`,display:'flex',alignItems:'center',justifyContent:'space-between',padding:'0 13px',flexShrink:0,zIndex:50}}>
+      <div style={{fontSize:15,fontWeight:900}}>🌳 Silsilah Keluarga</div>
+      <div style={{display:'flex',alignItems:'center',gap:6}}>
+        <div style={{fontSize:9,fontWeight:700,padding:'3px 9px',borderRadius:20,background:isA?C.prBg:C.mlBg,color:isA?C.pr:C.ml}}>{isA?'👑 Admin':`👋 ${sess.member?.shortname||'Viewer'}`}</div>
+        {isA&&<button onClick={openAdd} style={{padding:'5px 11px',background:C.pr,color:'#fff',border:'none',borderRadius:8,fontSize:11,fontWeight:800,cursor:'pointer',fontFamily:'inherit'}}>＋</button>}
+        <button onClick={()=>setSess(null)} style={{padding:'5px 9px',background:C.s2,color:C.tx2,border:`1px solid ${C.bd}`,borderRadius:8,fontSize:10,fontWeight:800,cursor:'pointer',fontFamily:'inherit'}}>Keluar</button>
+      </div>
+    </div>
+    <div style={{flex:1,overflow:'hidden',display:'flex',flexDirection:'column',minHeight:0}}>
+      {nav==='pohon'&&<TreeView people={people} selId={selId} onSel={onSel} onRel={openRel} isAdmin={isA}/>}
+      {nav==='daftar'&&<DaftarView people={people} onSel={id=>setDetId(id)}/>}
+      {nav==='ultah'&&<UltahView people={people} onSel={id=>setDetId(id)}/>}
+      {nav==='buku'&&<BukuView people={people} isAdmin={isA} onExp={onExp} onImp={onImp} gsUrl={gsUrl} onSaveUrl={saveGsUrl} onPull={pullFromSheets} onPush={()=>pushToSheets(people)} syncing={syncing} syncOk={syncOk}/>}
+    </div>
+    <nav style={{height:64,background:C.w,borderTop:`1px solid ${C.bd}`,display:'flex',alignItems:'center',padding:'0 4px',flexShrink:0,zIndex:50,boxShadow:'0 -4px 20px rgba(0,0,0,.07)'}}>
+      {NAVS.slice(0,2).map(n=><button key={n.id} onClick={()=>setNav(n.id)} style={{flex:1,display:'flex',flexDirection:'column',alignItems:'center',gap:2,padding:'6px 4px',border:'none',background:'none',cursor:'pointer',borderRadius:10,fontFamily:'inherit'}}><div style={{width:28,height:28,display:'flex',alignItems:'center',justifyContent:'center',borderRadius:8,fontSize:17,background:nav===n.id?C.prBg:'transparent'}}>{n.ico}</div><div style={{fontSize:9,fontWeight:700,color:nav===n.id?C.pr:C.tx3,lineHeight:1}}>{n.lb}</div></button>)}
+      <div style={{flex:'0 0 58px',display:'flex',alignItems:'center',justifyContent:'center'}}>
+        {isA?<button onClick={openAdd} style={{width:48,height:48,borderRadius:'50%',background:C.pr,border:'none',boxShadow:'0 4px 16px rgba(26,170,130,.45)',cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'center',fontSize:24,color:'#fff',lineHeight:1}}>＋</button>:<div style={{width:48,height:48,borderRadius:'50%',background:C.bd,display:'flex',alignItems:'center',justifyContent:'center',fontSize:18}}>🔒</div>}
+      </div>
+      {NAVS.slice(2).map(n=><button key={n.id} onClick={()=>setNav(n.id)} style={{flex:1,display:'flex',flexDirection:'column',alignItems:'center',gap:2,padding:'6px 4px',border:'none',background:'none',cursor:'pointer',borderRadius:10,fontFamily:'inherit'}}><div style={{width:28,height:28,display:'flex',alignItems:'center',justifyContent:'center',borderRadius:8,fontSize:17,background:nav===n.id?C.prBg:'transparent'}}>{n.ico}</div><div style={{fontSize:9,fontWeight:700,color:nav===n.id?C.pr:C.tx3,lineHeight:1}}>{n.lb}</div></button>)}
+    </nav>
+    <DetailSheet open={!!detId} onClose={()=>setDetId(null)} person={detP} people={people} onEdit={openEdit} onDel={onDel} onRel={openRel} isAdmin={isA}/>
+    <FormSheet open={fOpen} onClose={()=>setFOpen(false)} editP={editP} preset={preset} people={people} onSave={onSave} onDel={onDel}/>
+    <Toast msg={toast}/>
+  </div>;
+}
+
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>
